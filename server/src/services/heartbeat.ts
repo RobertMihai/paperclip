@@ -1727,6 +1727,8 @@ function describeSessionResetReason(
   return null;
 }
 
+export const AUTO_CHECKOUT_ISSUE_STATUSES = ["todo", "backlog", "blocked", "in_progress"] as const;
+
 function shouldAutoCheckoutIssueForWake(input: {
   contextSnapshot: Record<string, unknown> | null | undefined;
   issueStatus: string | null;
@@ -1738,12 +1740,7 @@ function shouldAutoCheckoutIssueForWake(input: {
   if (!input.isDependencyReady) return false;
 
   const issueStatus = readNonEmptyString(input.issueStatus);
-  if (
-    issueStatus !== "todo" &&
-    issueStatus !== "backlog" &&
-    issueStatus !== "blocked" &&
-    issueStatus !== "in_progress"
-  ) {
+  if (!AUTO_CHECKOUT_ISSUE_STATUSES.includes(issueStatus as (typeof AUTO_CHECKOUT_ISSUE_STATUSES)[number])) {
     return false;
   }
 
@@ -6931,7 +6928,7 @@ export function heartbeatService(db: Db, options: HeartbeatServiceOptions = {}) 
       })
     ) {
       try {
-        await issuesSvc.checkout(issueId, agent.id, ["todo", "backlog", "blocked"], run.id);
+        await issuesSvc.checkout(issueId, agent.id, [...AUTO_CHECKOUT_ISSUE_STATUSES], run.id);
         context[PAPERCLIP_HARNESS_CHECKOUT_KEY] = true;
       } catch (error) {
         if (!isCheckoutConflictError(error)) throw error;

@@ -3,6 +3,7 @@ import type { agents } from "@paperclipai/db";
 import { sessionCodec as codexSessionCodec } from "@paperclipai/adapter-codex-local/server";
 import { resolveDefaultAgentWorkspaceDir } from "../home-paths.js";
 import {
+  AUTO_CHECKOUT_ISSUE_STATUSES,
   applyPersistedExecutionWorkspaceConfig,
   buildRealizedExecutionWorkspaceFromPersisted,
   buildExplicitResumeSessionOverride,
@@ -124,6 +125,17 @@ describe("resolveRuntimeSessionParamsForWorkspace", () => {
       workspaceId: "workspace-1",
     });
     expect(result.warning).toBeNull();
+  });
+});
+
+describe("AUTO_CHECKOUT_ISSUE_STATUSES", () => {
+  it("matches every issue status the heartbeat auto-checkout predicate allows", () => {
+    expect(AUTO_CHECKOUT_ISSUE_STATUSES).toEqual([
+      "todo",
+      "backlog",
+      "blocked",
+      "in_progress",
+    ]);
   });
 });
 
