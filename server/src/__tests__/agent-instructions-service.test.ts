@@ -358,4 +358,49 @@ describe("agent instructions service", () => {
     ]);
     expect(exported.files).toEqual({ "AGENTS.md": "# Managed Agent\n" });
   });
+
+  it("never lists or exports life/ or memory/ directories from a bundle root (SDL-2723)", async () => {
+    const externalRoot = await makeTempDir("paperclip-agent-instructions-memory-guard-");
+    cleanupDirs.add(externalRoot);
+
+    await fs.writeFile(path.join(externalRoot, "AGENTS.md"), "# External Agent\n", "utf8");
+    await fs.mkdir(path.join(externalRoot, "life", "para"), { recursive: true });
+    await fs.writeFile(path.join(externalRoot, "life", "para", "note.md"), "stray life note", "utf8");
+    await fs.mkdir(path.join(externalRoot, "memory", "facts"), { recursive: true });
+    await fs.writeFile(path.join(externalRoot, "memory", "facts", "fact.md"), "stray memory fact", "utf8");
+
+    const svc = agentInstructionsService();
+    const agent = makeAgent({
+      instructionsBundleMode: "external",
+      instructionsRootPath: externalRoot,
+      instructionsEntryFile: "AGENTS.md",
+      instructionsFilePath: path.join(externalRoot, "AGENTS.md"),
+    });
+
+    const bundle = await svc.getBundle(agent);
+    const exported = await svc.exportFiles(agent);
+
+    expect(bundle.files.map((file) => file.path)).toEqual(["AGENTS.md"]);
+    expect(Object.keys(exported.files)).toEqual(["AGENTS.md"]);
+  });
+
+  it("refuses to materialize life/ or memory/ paths into a managed bundle (SDL-2723)", async () => {
+    const paperclipHome = await makeTempDir("paperclip-agent-instructions-materialize-guard-");
+    cleanupDirs.add(paperclipHome);
+    process.env.PAPERCLIP_HOME = paperclipHome;
+    process.env.PAPERCLIP_INSTANCE_ID = "test-instance";
+
+    const svc = agentInstructionsService();
+    const agent = makeAgent({});
+
+    const { bundle } = await svc.materializeManagedBundle(agent, {
+      "AGENTS.md": "# Managed Agent\n",
+      "life/daily/note.md": "stray life note",
+      "memory/knowledge-graph.md": "stray memory fact",
+    });
+
+    expect(bundle.files.map((file) => file.path)).toEqual(["AGENTS.md"]);
+    await expect(fs.stat(path.join(bundle.managedRootPath, "life"))).rejects.toThrow();
+    await expect(fs.stat(path.join(bundle.managedRootPath, "memory"))).rejects.toThrow();
+  });
 });

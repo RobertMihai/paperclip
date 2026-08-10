@@ -4521,7 +4521,14 @@ export function companyPortabilityService(db: Db, storage?: StorageService) {
               .filter(([filePath]) => filePath.startsWith(bundlePrefix))
               .flatMap(([filePath, content]) => typeof content === "string"
                 ? [[normalizePortablePath(filePath.slice(bundlePrefix.length)), content] as const]
-                : []),
+                : [])
+              // Instructions bundles must never contain agent memory (life/, memory/).
+              // A stale export package may still carry these paths from before
+              // SDL-2723; drop them on import rather than re-materializing them.
+              .filter(([relativePath]) => {
+                const firstSegment = relativePath.split("/")[0];
+                return firstSegment !== "life" && firstSegment !== "memory";
+              }),
           );
           const markdownRaw = bundleFiles["AGENTS.md"] ?? readPortableTextFile(plan.source.files, manifestAgent.path);
           const entryRelativePath = normalizePortablePath(manifestAgent.path).startsWith(bundlePrefix)

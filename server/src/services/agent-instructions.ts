@@ -23,7 +23,27 @@ const IGNORED_INSTRUCTIONS_DIRECTORY_NAMES = new Set([
   "__pycache__",
   "node_modules",
   "venv",
+  // Agent memory lives in the workspace ($AGENT_HOME = workspaces/<agentId>/),
+  // never in the instructions bundle. If these directories ever appear under a
+  // managed instructions root (e.g. from a stale import or manual copy), they
+  // must not be scanned, exported, or re-materialized as instructions. See
+  // SDL-2723 / SDL-2722 (memory fragmentation incident).
+  "life",
+  "memory",
 ]);
+
+/**
+ * Relative-path prefixes that must never be written into a managed
+ * instructions bundle. Bundle materialisation emits instructions only
+ * (AGENTS.md, SOUL.md, HEARTBEAT.md, TOOLS.md, skills, etc.) — never agent
+ * memory. See SDL-2723.
+ */
+const FORBIDDEN_BUNDLE_PATH_SEGMENTS = new Set(["life", "memory"]);
+
+function isForbiddenBundlePath(relativePath: string): boolean {
+  const firstSegment = relativePath.split("/")[0];
+  return FORBIDDEN_BUNDLE_PATH_SEGMENTS.has(firstSegment);
+}
 
 type BundleMode = "managed" | "external";
 
@@ -699,10 +719,12 @@ export function agentInstructionsService() {
     }
     await fs.mkdir(rootPath, { recursive: true });
 
-    const normalizedEntries = Object.entries(files).map(([relativePath, content]) => [
-      normalizeRelativeFilePath(relativePath),
-      content,
-    ] as const);
+    const normalizedEntries = Object.entries(files)
+      .map(([relativePath, content]) => [
+        normalizeRelativeFilePath(relativePath),
+        content,
+      ] as const)
+      .filter(([relativePath]) => !isForbiddenBundlePath(relativePath));
     for (const [relativePath, content] of normalizedEntries) {
       const absolutePath = resolvePathWithinRoot(rootPath, relativePath);
       await fs.mkdir(path.dirname(absolutePath), { recursive: true });
