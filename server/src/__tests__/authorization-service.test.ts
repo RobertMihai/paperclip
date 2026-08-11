@@ -912,4 +912,84 @@ describeEmbeddedPostgres("authorization service", () => {
       grant: { permissionKey: "tasks:assign" },
     });
   });
+
+  it("allows a manager agent to mutate an issue assigned to a direct report", async () => {
+    const company = await createCompany(db, "ManagerChainMutate");
+    const managerAgent = await createAgent(db, company.id, { role: "cto" });
+    const reportAgent = await createAgent(db, company.id, { role: "engineer", reportsTo: managerAgent.id });
+
+    const authorization = authorizationService(db);
+    const actor = { type: "agent" as const, agentId: managerAgent.id, companyId: company.id, source: "agent_key" as const };
+
+    await expect(authorization.decide({
+      actor,
+      action: "issue:mutate",
+      resource: { type: "issue", companyId: company.id, assigneeAgentId: reportAgent.id },
+    })).resolves.toMatchObject({ allowed: true, reason: "allow_manager_chain" });
+  });
+
+  it("allows a manager agent to mutate an issue assigned to a transitive report", async () => {
+    const company = await createCompany(db, "ManagerChainTransitive");
+    const managerAgent = await createAgent(db, company.id, { role: "cto" });
+    const midAgent = await createAgent(db, company.id, { role: "lead", reportsTo: managerAgent.id });
+    const reportAgent = await createAgent(db, company.id, { role: "engineer", reportsTo: midAgent.id });
+
+    const authorization = authorizationService(db);
+    const actor = { type: "agent" as const, agentId: managerAgent.id, companyId: company.id, source: "agent_key" as const };
+
+    await expect(authorization.decide({
+      actor,
+      action: "issue:mutate",
+      resource: { type: "issue", companyId: company.id, assigneeAgentId: reportAgent.id },
+    })).resolves.toMatchObject({ allowed: true, reason: "allow_manager_chain" });
+  });
+
+  it("denies a non-manager peer agent from mutating another agent's issue", async () => {
+    const company = await createCompany(db, "ManagerChainPeerDenied");
+    const managerAgent = await createAgent(db, company.id, { role: "cto" });
+    const peerAgent = await createAgent(db, company.id, { role: "engineer", reportsTo: managerAgent.id });
+    const otherAgent = await createAgent(db, company.id, { role: "engineer", reportsTo: managerAgent.id });
+
+    const authorization = authorizationService(db);
+    const actor = { type: "agent" as const, agentId: peerAgent.id, companyId: company.id, source: "agent_key" as const };
+
+    await expect(authorization.decide({
+      actor,
+      action: "issue:mutate",
+      resource: { type: "issue", companyId: company.id, assigneeAgentId: otherAgent.id },
+    })).resolves.toMatchObject({ allowed: false, reason: "deny_missing_grant" });
+  });
+
+  it("keeps denying low-trust agents cross-boundary mutation even inside the manager chain", async () => {
+    const company = await createCompany(db, "ManagerChainLowTrustDenied");
+    const project = await createProject(db, company.id, "Allowed");
+    const otherProject = await createProject(db, company.id, "Denied");
+    const managerAgent = await createAgent(db, company.id, {
+      role: "cto",
+      permissions: {
+        trustPreset: LOW_TRUST_REVIEW_PRESET,
+        authorizationPolicy: {
+          trustBoundary: {
+            mode: LOW_TRUST_REVIEW_PRESET,
+            projectIds: [project.id],
+          },
+        },
+      },
+    });
+    const reportAgent = await createAgent(db, company.id, { role: "engineer", reportsTo: managerAgent.id });
+
+    const authorization = authorizationService(db);
+    const actor = { type: "agent" as const, agentId: managerAgent.id, companyId: company.id, source: "agent_key" as const };
+
+    await expect(authorization.decide({
+      actor,
+      action: "issue:mutate",
+      resource: {
+        type: "issue",
+        companyId: company.id,
+        projectId: otherProject.id,
+        assigneeAgentId: reportAgent.id,
+      },
+    })).resolves.toMatchObject({ allowed: false, reason: "deny_low_trust_boundary" });
+  });
 });
