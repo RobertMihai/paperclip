@@ -183,6 +183,15 @@ A change is done when all are true:
 
 This is a fork of `paperclipai/paperclip` with QoL patches and an **external-only** Hermes adapter story on branch `feat/externalize-hermes-adapter` ([tree](https://github.com/HenkDz/paperclip/tree/feat/externalize-hermes-adapter)).
 
+> **Deploy topology correction (2026-08-11, verified by CEO/CTO, SDL-2777):** This git checkout,
+> and any local fork remote (`robertcretu/paperclip`, `RobertMihai/paperclip`, etc.), is **not**
+> the production deploy source. Production runs `npx paperclipai run`, i.e. the **published npm
+> package** `paperclipai@<version>` (currently tracking `latest`, ~`2026.722.0`). Commits made in
+> this repo/fork have **no delivery path to production** unless and until they land upstream in
+> `paperclipai/paperclip` and are released to the `latest` npm tag. Do not assume local commits or
+> fork pushes affect the running instance. If you need a change in production, it must go through
+> an upstream PR against `paperclipai/paperclip` and ship in a released npm version.
+
 ### Branch Strategy
 
 - `feat/externalize-hermes-adapter` → core has **no** `hermes-paperclip-adapter` dependency and **no** built-in `hermes_local` registration. Install Hermes via the Adapter Plugin manager (`@henkey/hermes-paperclip-adapter` or a `file:` path).
