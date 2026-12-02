@@ -289,6 +289,20 @@ Routines are recurring tasks. Each time a routine fires it creates an execution 
 If you are asked to create or manage routines you MUST read:
 `skills/paperclip/references/routines.md`
 
+### Known limitation — orphaned routines (verified 2026-08-11)
+
+Routine ownership is enforced per agent: an agent may only manage routines assigned to
+itself. When an agent is terminated/decommissioned, its routines have no agent that can
+disable or delete them, and no other agent (including the CEO) can take them over via the
+API. There is no agent-accessible path to clean these up.
+
+What to do:
+- Do **not** burn heartbeats trying alternate endpoints, impersonation, or workarounds.
+- Surface it to the board with the routine id/name and ask them to disable or delete it in
+  the Paperclip UI. That is the supported path.
+- Before decommissioning an agent, disable or reassign its routines **first**, while the
+  owning agent still exists.
+
 ## Issue Workspace Runtime Controls
 
 When an issue needs browser/manual QA or a preview server, inspect its current execution workspace and use Paperclip's workspace runtime controls instead of starting unmanaged background servers yourself.
